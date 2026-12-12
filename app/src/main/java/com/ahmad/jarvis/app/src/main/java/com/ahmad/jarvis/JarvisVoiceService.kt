@@ -1,3 +1,4 @@
+
 package com.ahmad.jarvis
 
 import android.app.Notification
@@ -11,17 +12,20 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import com.ahmad.jarvis.launcher.AppCommandHandler
 import java.util.Locale
 
 class JarvisVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    private lateinit var appCommandHandler: AppCommandHandler
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         tts = TextToSpeech(this, this)
+        appCommandHandler = AppCommandHandler(this)
     }
 
     override fun onInit(status: Int) {
@@ -44,13 +48,16 @@ class JarvisVoiceService : Service(), TextToSpeech.OnInitListener {
         startForeground(1, notification)
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak("باس، وائس سسٹم دستیاب نہیں ہے۔")
             stopSelf()
             return START_NOT_STICKY
         }
 
+        recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(this)
 
         recognizer?.setRecognitionListener(object : RecognitionListener {
+
             override fun onReadyForSpeech(params: android.os.Bundle?) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -63,17 +70,17 @@ class JarvisVoiceService : Service(), TextToSpeech.OnInitListener {
 
             override fun onResults(results: android.os.Bundle?) {
                 val words = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.getStringArrayList(
+                        SpeechRecognizer.RESULTS_RECOGNITION
+                    )
                     ?.firstOrNull()
                     .orEmpty()
 
-                if (words.contains("jarvis", ignoreCase = true)) {
-                    tts?.speak(
-                        "Yes Boss!",
-                        TextToSpeech.QUEUE_FLUSH,
-                        null,
-                        "jarvis_reply"
-                    )
+                if (words.isNotBlank()) {
+                    val reply = appCommandHandler.handleCommand(words)
+                    speak(reply)
+                } else {
+                    speak("باس، دوبارہ بولیں۔")
                 }
 
                 stopSelf()
@@ -83,7 +90,9 @@ class JarvisVoiceService : Service(), TextToSpeech.OnInitListener {
             override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
         })
 
-        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        val speechIntent = Intent(
+            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+        ).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
@@ -94,6 +103,15 @@ class JarvisVoiceService : Service(), TextToSpeech.OnInitListener {
         recognizer?.startListening(speechIntent)
 
         return START_NOT_STICKY
+    }
+
+    private fun speak(message: String) {
+        tts?.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "jarvis_reply"
+        )
     }
 
     private fun createChannel() {
@@ -118,3 +136,4 @@ class JarvisVoiceService : Service(), TextToSpeech.OnInitListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+
